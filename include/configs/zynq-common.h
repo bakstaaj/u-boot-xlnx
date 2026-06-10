@@ -78,11 +78,11 @@
 "dfu_sf_info="\
 "set dfu_alt_info " \
 "boot.dfu raw 0x0 0x100000\\\\;" \
-"firmware.dfu raw 0x200000 0x1E00000\\\\;" \
+"firmware.dfu raw ${fit_offset} ${fit_partition_size}\\\\;" \
 "uboot-extra-env.dfu raw 0xFF000 0x1000\\\\;" \
 "uboot-env.dfu raw 0x100000 0x20000\\\\;" \
-"spare.dfu raw 0x120000 0xE0000\0" \
-"dfu_sf=gpio set 15;set stdout serial@e0001000;echo Entering DFU SF mode ... && run dfu_sf_info && dfu 0 sf 0:0:40000000:0 && if test -n ${dfu_alt_num} && test ${dfu_alt_num} = 1; "\
+"spare.dfu raw 0x120000 ${nvmfs_size}\0" \
+"dfu_sf=gpio set 15;set stdout serial@e0001000;echo Entering DFU SF mode ... && run set_jffs2_layout && run dfu_sf_info && dfu 0 sf 0:0:40000000:0 && if test -n ${dfu_alt_num} && test ${dfu_alt_num} = 1; "\
 "then set fit_size ${filesize} && set dfu_alt_num && env save; fi;gpio clear 15;\0"
 
 
@@ -250,6 +250,7 @@
 	"loadbit_addr=0x100000\0"	\
 	"loadbootenv_addr=0x2000000\0" \
 	"fit_size=0x900000\0"	\
+	"jffs2_size_mib=1\0" \
 	"devicetree_size=0x20000\0"	\
 	"ramdisk_size=0x400000\0"	\
 	"bitstream_size=0x400000\0" \
@@ -270,6 +271,16 @@
 		"fi; \0" \
 	"refclk_source=internal\0" \
 	"mode=1r1t\0" \
+	"set_jffs2_layout=if test -z \"${jffs2_size_mib}\"; then setenv jffs2_size_mib 1; fi; " \
+		"if test ${jffs2_size_mib} = 5; then setenv nvmfs_size 0x500000; setenv fit_offset 0x620000; setenv fit_partition_size 0x19E0000; " \
+		"elif test ${jffs2_size_mib} = 4; then setenv nvmfs_size 0x400000; setenv fit_offset 0x520000; setenv fit_partition_size 0x1AE0000; " \
+		"elif test ${jffs2_size_mib} = 3; then setenv nvmfs_size 0x300000; setenv fit_offset 0x420000; setenv fit_partition_size 0x1BE0000; " \
+		"elif test ${jffs2_size_mib} = 2; then setenv nvmfs_size 0x200000; setenv fit_offset 0x320000; setenv fit_partition_size 0x1CE0000; " \
+		"else setenv jffs2_size_mib 1; setenv nvmfs_size 0xE0000; setenv fit_offset 0x200000; setenv fit_partition_size 0x1E00000; " \
+		"fi\0" \
+	"adi_set_mtd_layout=run set_jffs2_layout; " \
+		"fdt set /amba/spi@e000d000/ps7-qspi@0/partition@qspi-nvmfs reg \"<0x120000 ${nvmfs_size}>\" || fdt set /axi/spi@e000d000/ps7-qspi@0/partition@qspi-nvmfs reg \"<0x120000 ${nvmfs_size}>\"; " \
+		"fdt set /amba/spi@e000d000/ps7-qspi@0/partition@qspi-linux reg \"<${fit_offset} ${fit_partition_size}>\" || fdt set /axi/spi@e000d000/ps7-qspi@0/partition@qspi-linux reg \"<${fit_offset} ${fit_partition_size}>\"; \0" \
 	"adi_loadvals_pluto=if test -n \"${ad936x_ext_refclk}\" && test ! -n \"${ad936x_skip_ext_refclk}\"; then " \
 			"fdt set /clocks/clock@0 clock-frequency ${ad936x_ext_refclk}; " \
 		"fi; " \
@@ -319,15 +330,27 @@
 	"adi_loadvals=fdt addr ${fit_load_address} && fdt get value fdt_choosen /configurations/${fit_config}/ fdt && " \
 		"fdt get addr fdtaddr /images/${fdt_choosen} data && fdt addr ${fdtaddr}; "\
 		"fdt get value model / model; " \
+		"run adi_set_mtd_layout; " \
 		"if test \"${model}\" \> \"Analog Devices Pluto\"; then " \
 			"run adi_loadvals_pluto; " \
 		"fi; \0" \
 	"qspiboot_extraenv=sf read ${extraenv_load_address} 0xFF000 0x1000 && " \
 		"env import -c ${extraenv_load_address} 0x1000 || true \0" \
 	"read_sf=sf probe 0:0 50000000 0 && run qspiboot_extraenv &&" \
+		"run set_jffs2_layout && " \
+		"sf read ${fit_load_address} ${fit_offset} ${fit_size} && " \
+		"iminfo ${fit_load_address} || " \
 		"sf read ${fit_load_address} 0x200000 ${fit_size} && " \
 		"iminfo ${fit_load_address} || " \
-		"sf read ${fit_load_address} 0x200000  0x1E00000; \0" \
+		"sf read ${fit_load_address} 0x320000 ${fit_size} && " \
+		"iminfo ${fit_load_address} || " \
+		"sf read ${fit_load_address} 0x420000 ${fit_size} && " \
+		"iminfo ${fit_load_address} || " \
+		"sf read ${fit_load_address} 0x520000 ${fit_size} && " \
+		"iminfo ${fit_load_address} || " \
+		"sf read ${fit_load_address} 0x620000 ${fit_size} && " \
+		"iminfo ${fit_load_address} || " \
+		"sf read ${fit_load_address} ${fit_offset} ${fit_partition_size}; \0" \
 	"ramboot_verbose=adi_hwref;echo Copying Linux from DFU to RAM... && " \
 		"run dfu_ram;" \
 		"if run adi_loadvals; then " \
