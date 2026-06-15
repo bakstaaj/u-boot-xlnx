@@ -271,6 +271,7 @@
 		"fi; \0" \
 	"refclk_source=internal\0" \
 	"mode=1r1t\0" \
+	"force_2r2t=0\0" \
 	"set_jffs2_layout=if test -z \"${jffs2_size_mib}\"; then setenv jffs2_size_mib 1; fi; " \
 		"if test ${jffs2_size_mib} = 5; then setenv nvmfs_size 0x500000; setenv fit_offset 0x620000; setenv fit_partition_size 0x19E0000; " \
 		"elif test ${jffs2_size_mib} = 4; then setenv nvmfs_size 0x400000; setenv fit_offset 0x520000; setenv fit_partition_size 0x1AE0000; " \
@@ -287,6 +288,32 @@
 		"if test -n \"${ad936x_ext_refclk_override}\"; then " \
 			"fdt set /clocks/clock@0 clock-frequency ${ad936x_ext_refclk_override}; " \
 		"fi; " \
+		"if test \"${force_2r2t}\" = \"1\"; then " \
+			"setenv attr_name compatible; " \
+			"setenv attr_val ad9361; " \
+			"setenv compatible ad9361; " \
+			"setenv mode 2r2t; " \
+		"fi; " \
+		"if test -z \"${attr_name}\"; then " \
+			"setenv attr_name compatible; " \
+			"saveenv; " \
+		"fi; " \
+		"if test -z \"${attr_val}\"; then " \
+			"if test \"${model}\" = \"Analog Devices PlutoSDR Rev.C (Z7010/AD9363)\"; then " \
+				"setenv attr_val ad9361; " \
+				"setenv compatible ad9361; " \
+				"setenv mode 2r2t; " \
+			"else " \
+				"setenv attr_val ad9364; " \
+				"setenv compatible ad9364; " \
+				"setenv mode 1r1t; " \
+			"fi; " \
+			"saveenv; " \
+		"fi; " \
+		"if test -z \"${compatible}\" && test -n \"${attr_val}\"; then " \
+			"setenv compatible ${attr_val}; " \
+			"saveenv; " \
+		"fi; " \
 		"if test -n \"${refclk_source}\" && test ! \"${refclk_source}\" = \"internal\" && test ! \"${refclk_source}\" = \"external\"; then " \
 			"setenv refclk_source internal; " \
 			"saveenv; " \
@@ -297,7 +324,7 @@
 		"if test \"${refclk_source}\" = \"external\" && test \"${model}\" = \"Analog Devices PlutoSDR Rev.C (Z7010/AD9363)\" ; then " \
 			"fdt rm /amba/gpio@e000a000/clock_internal_en || fdt rm /axi/gpio@e000a000/clock_internal_en; " \
 		"fi; " \
-		"if test  \"${attr_val}\" = \"ad9361\" && test ! \"${model}\" = \"Analog Devices PlutoSDR Rev.C (Z7010/AD9363)\" ; then " \
+		"if test  \"${attr_val}\" = \"ad9361\" && test ! \"${model}\" = \"Analog Devices PlutoSDR Rev.C (Z7010/AD9363)\" && test ! \"${force_2r2t}\" = \"1\" ; then " \
 			"setenv attr_val ad9363a; " \
 			"saveenv; " \
 		"fi; " \
@@ -312,6 +339,10 @@
 		"if test -n \"${attr_name}\" && test -n \"${attr_val}\"; then " \
 			"fdt set /amba/spi@e0006000/ad9361-phy@0 ${attr_name} ${attr_val} || fdt set /axi/spi@e0006000/ad9361-phy@0 ${attr_name} ${attr_val}; " \
                 "fi; " \
+		"if test \"${force_2r2t}\" = \"1\"; then " \
+			"fdt set /amba/spi@e0006000/ad9361-phy@0 adi,2rx-2tx-mode-enable || fdt set /axi/spi@e0006000/ad9361-phy@0 adi,2rx-2tx-mode-enable; " \
+			"fdt set /fpga-axi/cf-ad9361-dds-core-lpc@79024000 compatible adi,axi-ad9361-dds-6.00.a; " \
+		"fi; " \
 		"if test \"${mode}\" = \"1r1t\" && test \"${model}\" = \"Analog Devices PlutoSDR Rev.C (Z7010/AD9363)\"; then " \
 			"fdt rm /amba/spi@e0006000/ad9361-phy@0 adi,2rx-2tx-mode-enable || fdt rm /axi/spi@e0006000/ad9361-phy@0 adi,2rx-2tx-mode-enable; " \
 			"fdt set /fpga-axi/cf-ad9361-dds-core-lpc@79024000 compatible adi,axi-ad9364-dds-6.00.a; " \
@@ -327,7 +358,7 @@
 				"saveenv; " \
 			"fi; " \
 		"fi; \0" \
-	"adi_loadvals=fdt addr ${fit_load_address} && fdt get value fdt_choosen /configurations/${fit_config}/ fdt && " \
+	"adi_loadvals=adi_hwref; if test \"${force_2r2t}\" = \"1\"; then setenv fit_config config@8; fi; fdt addr ${fit_load_address} && fdt get value fdt_choosen /configurations/${fit_config}/ fdt && " \
 		"fdt get addr fdtaddr /images/${fdt_choosen} data && fdt addr ${fdtaddr}; "\
 		"fdt get value model / model; " \
 		"run adi_set_mtd_layout; " \
