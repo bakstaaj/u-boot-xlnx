@@ -234,6 +234,7 @@
 #ifndef CONFIG_EXTRA_ENV_SETTINGS
 #define CONFIG_EXTRA_ENV_SETTINGS	\
 	"ethaddr=00:0a:35:00:01:22\0"	\
+	"macaddr_eth=00:0a:35:00:01:22\0"	\
 	"ipaddr=192.168.2.1\0"	\
 	"ipaddr_host=192.168.2.10\0"	\
 	"netmask=255.255.255.0\0"	\
